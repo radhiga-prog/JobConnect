@@ -39,9 +39,6 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
-MYSQL_PASSWORD = os.getenv('MYSQL_PASSWORD')
-if not MYSQL_PASSWORD:
-    raise ImproperlyConfigured('Set MYSQL_PASSWORD in backend/.env.')
 
 
 # Application definition
@@ -95,15 +92,8 @@ WSGI_APPLICATION = 'JobProject.wsgi.application'
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.mysql',
-        'NAME': os.getenv('MYSQL_DATABASE', 'jobconnect_db'),
-        'USER': os.getenv('MYSQL_USER', 'jobconnect_user'),
-        'PASSWORD': MYSQL_PASSWORD,
-        'HOST': os.getenv('MYSQL_HOST', '127.0.0.1'),
-        'PORT': os.getenv('MYSQL_PORT', '3306'),
-        'OPTIONS': {
-            'charset': 'utf8mb4',
-        },
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': BASE_DIR / 'db.sqlite3',
     }
 }
 
@@ -174,3 +164,9 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+CORS_ALLOWED_ORIGINS = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'https://YOUR-NETLIFY-SITE.netlify.app',
+]
