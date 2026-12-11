@@ -14,11 +14,19 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+
 from django.contrib import admin
 from django.urls import include, path
-from rest_framework.routers import DefaultRouter
+from django.http import JsonResponse
+
+def home(request):
+    return JsonResponse({
+        "message": "JobConnect Backend is Running",
+        "status": "success"
+    })
 
 urlpatterns = [
+    path('', home),
     path('admin/', admin.site.urls),
     path('api/accounts/', include('accounts.urls')),
     path('api/', include('jobs.urls')),
