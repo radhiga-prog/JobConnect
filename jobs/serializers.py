@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
-from .models import Application, Job
+from .models import Application, Job, Notification
 
 User = get_user_model()
 
@@ -57,3 +57,19 @@ class ApplicationSerializer(serializers.ModelSerializer):
         if self.instance is None and 'status' in self.initial_data:
             raise serializers.ValidationError({'status': 'Application status is assigned by the employer.'})
         return attrs
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    application = ApplicationSerializer(read_only=True)
+
+    class Meta:
+        model = Notification
+        fields = (
+            'id',
+            'message',
+            'application',
+            'is_read',
+            'created_at',
+        )
+        read_only_fields = fields
+

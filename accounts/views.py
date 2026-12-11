@@ -22,9 +22,10 @@ class LoginView(APIView):
         return Response({
             'access': str(refresh.access_token),
             'refresh': str(refresh),
-            'user': ProfileSerializer(user).data,
-        }, status=status.HTTP_200_OK)
-
+            'user': {
+            **ProfileSerializer(user).data,
+            'is_staff': user.is_staff,
+        },})
 
 class ProfileView(generics.RetrieveUpdateAPIView):
     permission_classes = (permissions.IsAuthenticated,)
