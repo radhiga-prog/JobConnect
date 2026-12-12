@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from accounts.models import CompanyProfile
 
 
 class Job(models.Model):
@@ -8,6 +9,14 @@ class Job(models.Model):
         PART_TIME = 'Part-time', 'Part-time'
         CONTRACT = 'Contract', 'Contract'
         INTERNSHIP = 'Internship', 'Internship'
+
+    company = models.ForeignKey(
+    CompanyProfile,
+    on_delete=models.SET_NULL,
+    null=True,
+    blank=True,
+    related_name='jobs'
+    )
 
     title = models.CharField(max_length=180)
     company_name = models.CharField(max_length=180)
