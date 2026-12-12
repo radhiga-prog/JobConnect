@@ -23,6 +23,7 @@ class CompanyRegisterView(generics.CreateAPIView):
     serializer_class = CompanyRegisterSerializer
 
 
+
 class LoginView(APIView):
     permission_classes = (permissions.AllowAny,)
 
@@ -33,14 +34,19 @@ class LoginView(APIView):
         user = serializer.validated_data['user']
         refresh = RefreshToken.for_user(user)
 
+        is_company = CompanyProfile.objects.filter(user=user).exists()
+
         return Response({
             'access': str(refresh.access_token),
             'refresh': str(refresh),
             'user': {
                 **ProfileSerializer(user).data,
                 'is_staff': user.is_staff,
+                'is_company': is_company,
+                'role': 'company' if is_company else 'jobseeker',
             },
         })
+
 
 
 class ProfileView(generics.RetrieveUpdateAPIView):
