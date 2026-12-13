@@ -17,16 +17,26 @@ const api = axios.create({
   timeout: 30000,
 });
 
+// Attach access token
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(ACCESS_TOKEN_KEY);
 
   if (token && !config.skipAuth) {
+    config.headers = config.headers || {};
     config.headers.Authorization = `Bearer ${token}`;
   }
 
   return config;
 });
 
+// Clear session
+export function clearSession() {
+  localStorage.removeItem(ACCESS_TOKEN_KEY);
+  localStorage.removeItem(REFRESH_TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+}
+
+// Refresh token
 let refreshPromise = null;
 
 api.interceptors.response.use(
@@ -46,7 +56,7 @@ api.interceptors.response.use(
         const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
 
         if (!refreshToken) {
-          throw new Error('Refresh token not found');
+          throw new Error('Please login again.');
         }
 
         if (!refreshPromise) {
@@ -69,16 +79,16 @@ api.interceptors.response.use(
           );
         }
 
-        originalRequest.headers.Authorization =
-          `Bearer ${newAccessToken}`;
+        originalRequest.headers = originalRequest.headers || {};
+        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
 
         return api(originalRequest);
       } catch (refreshError) {
-        localStorage.removeItem(ACCESS_TOKEN_KEY);
-        localStorage.removeItem(REFRESH_TOKEN_KEY);
-        localStorage.removeItem(USER_KEY);
+        clearSession();
 
-        window.location.href = '/login';
+        if (window.location.pathname !== '/login') {
+          window.location.href = '/login';
+        }
 
         return Promise.reject(refreshError);
       } finally {
@@ -90,34 +100,38 @@ api.interceptors.response.use(
   }
 );
 
+// User session
 export function getStoredUser() {
-  const user = localStorage.getItem(USER_KEY);
-  return user ? JSON.parse(user) : null;
+  try {
+    const user = localStorage.getItem(USER_KEY);
+    return user ? JSON.parse(user) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function hasSession() {
   return Boolean(localStorage.getItem(ACCESS_TOKEN_KEY));
 }
 
-export function clearSession() {
-  localStorage.removeItem(ACCESS_TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-}
-
+// Register
 export async function registerUser(details) {
   const { data } = await api.post('/accounts/register/', details);
   return data;
 }
 
+// Login
 export async function loginUser(credentials) {
   const { data } = await api.post('/accounts/login/', credentials);
 
   if (!data.access) {
-    throw new Error('The login API did not return an access token.');
+    throw new Error('Login API did not return an access token.');
   }
 
-  const user = data.user || { email: credentials.email };
+  const user = data.user || {
+    username: credentials.username,
+    email: credentials.email,
+  };
 
   localStorage.setItem(ACCESS_TOKEN_KEY, data.access);
 
@@ -130,6 +144,21 @@ export async function loginUser(credentials) {
   return user;
 }
 
+// Company profile
+export async function getCompanyProfile() {
+  const { data } = await api.get('/accounts/company/profile/');
+  return data;
+}
+
+export async function updateCompanyProfile(profile) {
+  const { data } = await api.patch(
+    '/accounts/company/profile/',
+    profile
+  );
+  return data;
+}
+
+// Jobs
 export async function getJobs(params = {}) {
   const { data } = await api.get('/jobs/', { params });
   return data;
@@ -152,6 +181,7 @@ export async function getMyApplications() {
   return data;
 }
 
+// User profile
 export async function getProfile() {
   const { data } = await api.get('/accounts/profile/');
   return data;
@@ -162,6 +192,7 @@ export async function updateProfile(profile) {
   return data;
 }
 
+// List helper
 export function getListItems(payload) {
   if (Array.isArray(payload)) return payload;
 
@@ -169,13 +200,14 @@ export function getListItems(payload) {
     return payload.results;
   }
 
-  throw new Error('The API response did not contain a list of results.');
+  throw new Error('API response did not contain a list of results.');
 }
 
+// Error helper
 export function getApiError(error) {
   if (axios.isAxiosError(error)) {
     if (!error.response) {
-      return `Could not reach the JobConnect API at ${API_BASE_URL}. Check the backend connection, CORS settings, and network.`;
+      return `Could not reach the JobConnect API at ${API_BASE_URL}.`;
     }
 
     const data = error.response.data;
@@ -183,11 +215,17 @@ export function getApiError(error) {
     if (typeof data?.detail === 'string') return data.detail;
     if (typeof data?.message === 'string') return data.message;
 
-    const fieldErrors = Object.values(data || {})
-      .flat()
-      .filter((message) => typeof message === 'string');
+    const fieldErrors = Object.entries(data || {})
+      .map(([field, messages]) => {
+        const message = Array.isArray(messages)
+          ? messages.join(' ')
+          : String(messages);
 
-    if (fieldErrors.length) return fieldErrors.join(' ');
+        return `${field}: ${message}`;
+      })
+      .join(' ');
+
+    if (fieldErrors) return fieldErrors;
   }
 
   return error instanceof Error
@@ -195,19 +233,26 @@ export function getApiError(error) {
     : 'Something went wrong. Please try again.';
 }
 
+// Notifications
 export async function getNotifications() {
   const { data } = await api.get('/notifications/');
   return data;
 }
 
 export async function markNotificationRead(id) {
-  const { data } = await api.post(`/notifications/${id}/mark_read/`);
+  const { data } = await api.post(
+    `/notifications/${id}/mark_read/`
+  );
   return data;
 }
 
-
+// Update application
 export async function updateApplication(id, payload) {
-  const { data } = await api.patch(`/applications/${id}/`, payload);
+  const { data } = await api.patch(
+    `/applications/${id}/`,
+    payload
+  );
   return data;
 }
 
+export default api;

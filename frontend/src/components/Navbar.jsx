@@ -1,17 +1,11 @@
-
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
+
 import {
   getNotifications,
   getListItems,
   markNotificationRead,
 } from '../services/api';
-
-const links = [
-  { to: '/', label: 'Home', end: true },
-  { to: '/jobs', label: 'Jobs' },
-  { to: '/dashboard', label: 'Dashboard' },
-];
 
 function NotificationBell() {
   const [notifications, setNotifications] = useState([]);
@@ -24,6 +18,7 @@ function NotificationBell() {
     async function loadNotifications() {
       try {
         const response = await getNotifications();
+
         if (active) {
           setNotifications(getListItems(response));
         }
@@ -43,7 +38,7 @@ function NotificationBell() {
   }, []);
 
   const unreadCount = notifications.filter(
-    (notification) => !notification.is_read
+    (item) => !item.is_read
   ).length;
 
   async function openNotification(notification) {
@@ -87,7 +82,12 @@ function NotificationBell() {
       {showNotifications && (
         <div
           className="position-absolute end-0 bg-white border rounded shadow p-3 mt-2"
-          style={{ width: '320px', zIndex: 1050, maxHeight: '400px', overflowY: 'auto' }}
+          style={{
+            width: '320px',
+            zIndex: 1050,
+            maxHeight: '400px',
+            overflowY: 'auto',
+          }}
         >
           <h6 className="fw-bold mb-3">Notifications</h6>
 
@@ -101,18 +101,24 @@ function NotificationBell() {
                 key={notification.id}
                 type="button"
                 className={`d-block w-100 text-start border-0 rounded p-2 mb-2 ${
-                  notification.is_read ? 'bg-light' : 'bg-primary-subtle'
+                  notification.is_read
+                    ? 'bg-light'
+                    : 'bg-primary-subtle'
                 }`}
                 onClick={() => openNotification(notification)}
               >
                 <div className="small fw-semibold">
                   {notification.message}
                 </div>
+
                 <small className="text-muted">
                   {new Date(notification.created_at).toLocaleString()}
                 </small>
+
                 {!notification.is_read && (
-                  <span className="badge bg-primary ms-2">New</span>
+                  <span className="badge bg-primary ms-2">
+                    New
+                  </span>
                 )}
               </button>
             ))
@@ -138,9 +144,40 @@ export default function Navbar({ user, onLogout }) {
     setExpanded(false);
   }
 
+  // Identify account type
+  const isCompany =
+  user?.is_company === true ||
+  user?.role === 'company' ||
+  user?.user_type === 'company' ||
+  user?.account_type === 'company' ||
+  Boolean(user?.company_profile);
+
+  const isAdmin = user?.is_superuser === true;
+
+  const jobSeekerLinks = [
+    { to: '/dashboard', label: 'Dashboard' },
+    { to: '/applications', label: 'My Applications' },
+    { to: '/profile', label: 'Profile' },
+  ];
+
+  const companyLinks = [
+    { to: '/company-dashboard', label: 'Company Dashboard' },
+    { to: '/company/post-job', label: 'Post Job' },
+    { to: '/company/my-jobs', label: 'My Jobs' },
+    { to: '/company/applicants', label: 'Applicants' },
+    { to: '/company/profile', label: 'Company Profile' },
+  ];
+
+  const activeLinks = user
+    ? isCompany
+      ? companyLinks
+      : jobSeekerLinks
+    : [];
+
   return (
     <nav className="navbar navbar-expand-lg navbar-light bg-white border-bottom sticky-top">
       <div className="container">
+
         <Link
           className="navbar-brand fw-bold text-primary d-flex align-items-center gap-2"
           to="/"
@@ -164,61 +201,71 @@ export default function Navbar({ user, onLogout }) {
         </button>
 
         <div
-          className={`collapse navbar-collapse ${expanded ? 'show' : ''}`}
+          className={`collapse navbar-collapse ${
+            expanded ? 'show' : ''
+          }`}
           id="jobconnect-navbar"
         >
+
           <div className="navbar-nav mx-auto gap-lg-2">
-            {links.map(({ to, label, end }) => (
+
+            <NavLink
+              to="/"
+              end
+              onClick={closeMenu}
+              className={({ isActive }) =>
+                `nav-link px-lg-3 ${
+                  isActive ? 'active fw-semibold text-primary' : ''
+                }`
+              }
+            >
+              Home
+            </NavLink>
+
+            <NavLink
+              to="/jobs"
+              onClick={closeMenu}
+              className={({ isActive }) =>
+                `nav-link px-lg-3 ${
+                  isActive ? 'active fw-semibold text-primary' : ''
+                }`
+              }
+            >
+              Jobs
+            </NavLink>
+
+            {activeLinks.map((item) => (
               <NavLink
+                key={item.to}
+                to={item.to}
+                onClick={closeMenu}
                 className={({ isActive }) =>
                   `nav-link px-lg-3 ${
                     isActive ? 'active fw-semibold text-primary' : ''
                   }`
                 }
-                end={end}
-                key={to}
-                onClick={closeMenu}
-                to={to}
               >
-                {label}
+                {item.label}
               </NavLink>
             ))}
 
-            {user && (
-              <>
-                {user.is_staff && (
-                  <NavLink
-                    className="nav-link px-lg-3"
-                    onClick={closeMenu}
-                    to="/admin/applicants"
-                  >
-                    Applicants
-                  </NavLink>
-                )}
-
-                <NavLink
-                  className="nav-link px-lg-3"
-                  onClick={closeMenu}
-                  to="/applications"
-                >
-                  My applications
-                </NavLink>
-
-                <NavLink
-                  className="nav-link px-lg-3"
-                  onClick={closeMenu}
-                  to="/profile"
-                >
-                  Profile
-                </NavLink>
-              </>
+            {isAdmin && (
+              <NavLink
+                to="/admin/applicants"
+                onClick={closeMenu}
+                className="nav-link px-lg-3"
+              >
+                Admin Applicants
+              </NavLink>
             )}
+
           </div>
 
           <div className="d-flex flex-column flex-lg-row align-items-lg-center gap-2 py-3 py-lg-0">
+
             {user ? (
               <>
-                {user.is_staff && <NotificationBell />}
+                {(isCompany || isAdmin) && <NotificationBell />}
 
                 <span className="navbar-text me-lg-2">
                   Hi, {user.username || user.email}
@@ -226,7 +273,10 @@ export default function Navbar({ user, onLogout }) {
 
                 <button
                   className="btn btn-outline-primary btn-sm px-3"
-                  onClick={onLogout}
+                  onClick={() => {
+                    closeMenu();
+                    onLogout();
+                  }}
                   type="button"
                 >
                   Sign out
@@ -251,6 +301,7 @@ export default function Navbar({ user, onLogout }) {
                 </Link>
               </>
             )}
+
           </div>
         </div>
       </div>

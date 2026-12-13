@@ -107,6 +107,7 @@ DATABASES = {
 
 CORS_ALLOWED_ORIGINS = [
     "https://job-frontend-47.netlify.app",
+    "http://localhost:5173",
 ]
 CORS_ALLOW_CREDENTIALS = True
 

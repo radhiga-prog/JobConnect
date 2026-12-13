@@ -1,3 +1,4 @@
+
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
@@ -7,6 +8,11 @@ User = get_user_model()
 
 
 class JobSerializer(serializers.ModelSerializer):
+    company_name = serializers.CharField(
+        required=False,
+        read_only=True
+    )
+
     class Meta:
         model = Job
         fields = (
@@ -23,7 +29,11 @@ class JobSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         )
-        read_only_fields = ('id', 'created_at', 'updated_at')
+        read_only_fields = (
+            'id',
+            'created_at',
+            'updated_at',
+        )
 
 
 class ApplicationUserSerializer(serializers.ModelSerializer):
@@ -36,6 +46,7 @@ class ApplicationUserSerializer(serializers.ModelSerializer):
 class ApplicationSerializer(serializers.ModelSerializer):
     user = ApplicationUserSerializer(read_only=True)
     job = JobSerializer(read_only=True)
+
     job_id = serializers.PrimaryKeyRelatedField(
         queryset=Job.objects.filter(is_active=True),
         source='job',
@@ -44,18 +55,42 @@ class ApplicationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Application
-        fields = ('id', 'user', 'job', 'job_id', 'status', 'created_at', 'updated_at')
-        read_only_fields = ('id', 'user', 'job', 'created_at', 'updated_at')
+        fields = (
+            'id',
+            'user',
+            'job',
+            'job_id',
+            'status',
+            'created_at',
+            'updated_at',
+        )
+        read_only_fields = (
+            'id',
+            'user',
+            'job',
+            'created_at',
+            'updated_at',
+        )
 
     def validate_job_id(self, job):
         request = self.context['request']
-        if self.instance is None and Application.objects.filter(user=request.user, job=job).exists():
-            raise serializers.ValidationError('You have already applied for this job.')
+
+        if self.instance is None and Application.objects.filter(
+            user=request.user,
+            job=job
+        ).exists():
+            raise serializers.ValidationError(
+                'You have already applied for this job.'
+            )
+
         return job
 
     def validate(self, attrs):
         if self.instance is None and 'status' in self.initial_data:
-            raise serializers.ValidationError({'status': 'Application status is assigned by the employer.'})
+            raise serializers.ValidationError({
+                'status': 'Application status is assigned by the employer.'
+            })
+
         return attrs
 
 
@@ -72,4 +107,3 @@ class NotificationSerializer(serializers.ModelSerializer):
             'created_at',
         )
         read_only_fields = fields
-

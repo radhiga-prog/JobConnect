@@ -20,12 +20,12 @@ import Applicants from './pages/Applicants.jsx';
 import Profile from './pages/Profile.jsx';
 import Register from './pages/Register.jsx';
 
-import CompanyDashboard from './pages/CompanyDashboard.jsx';
-import PostJob from './pages/PostJob.jsx';
-import MyJobs from './pages/MyJobs.jsx';
-import EditJob from './pages/EditJob.jsx';
-import CompanyApplicants from './pages/CompanyApplicants.jsx';
-import CompanyProfile from './pages/CompanyProfile.jsx';
+import CompanyDashboard from './pages/company/CompanyDashboard.jsx';
+import PostJob from './pages/company/PostJob.jsx';
+import MyJobs from './pages/company/MyJobs.jsx';
+import EditJob from './pages/company/EditJob.jsx';
+import CompanyApplicants from './pages/company/CompanyApplicants.jsx';
+import Companies from './pages/company/companies.jsx';
 
 import { clearSession, getStoredUser } from './services/api.js';
 
@@ -35,7 +35,6 @@ function ProtectedRoute({ user, children }) {
 
 function AdminProtectedRoute({ user, children }) {
   if (!user) return <Navigate replace to="/login" />;
-
   return user.is_staff ? children : <Navigate replace to="/" />;
 }
 
@@ -51,69 +50,98 @@ function AppLayout() {
 
   return (
     <div className="app-shell">
-      <Navbar onLogout={handleLogout} user={user} />
+      <Navbar user={user} onLogout={handleLogout} />
 
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/jobs" element={<JobList />} />
         <Route path="/jobs/:id" element={<JobDetails />} />
 
-        <Route
-          path="/login"
-          element={<Login onLogin={setUser} />}
-        />
-
+        <Route path="/login" element={<Login onLogin={setUser} />} />
         <Route path="/register" element={<Register />} />
 
         <Route
           path="/dashboard"
-          element={<ProtectedRoute user={user}><Dashboard user={user} /></ProtectedRoute>}
+          element={
+            <ProtectedRoute user={user}>
+              <Dashboard user={user} />
+            </ProtectedRoute>
+          }
         />
 
         <Route
           path="/applications"
-          element={<ProtectedRoute user={user}><MyApplications /></ProtectedRoute>}
+          element={
+            <ProtectedRoute user={user}>
+              <MyApplications />
+            </ProtectedRoute>
+          }
         />
 
         <Route
           path="/profile"
-          element={<ProtectedRoute user={user}><Profile /></ProtectedRoute>}
+          element={
+            <ProtectedRoute user={user}>
+              <Profile />
+            </ProtectedRoute>
+          }
         />
 
         <Route
           path="/admin/applicants"
-          element={<AdminProtectedRoute user={user}><Applicants /></AdminProtectedRoute>}
+          element={
+            <AdminProtectedRoute user={user}>
+              <Applicants />
+            </AdminProtectedRoute>
+          }
         />
 
         <Route
           path="/company-dashboard"
-          element={<ProtectedRoute user={user}><CompanyDashboard /></ProtectedRoute>}
+          element={
+            <ProtectedRoute user={user}>
+              <CompanyDashboard />
+            </ProtectedRoute>
+          }
         />
 
         <Route
           path="/company/post-job"
-          element={<ProtectedRoute user={user}><PostJob /></ProtectedRoute>}
+          element={
+            <ProtectedRoute user={user}>
+              <PostJob />
+            </ProtectedRoute>
+          }
         />
 
         <Route
           path="/company/my-jobs"
-          element={<ProtectedRoute user={user}><MyJobs /></ProtectedRoute>}
+          element={
+            <ProtectedRoute user={user}>
+              <MyJobs />
+            </ProtectedRoute>
+          }
         />
 
         <Route
           path="/company/edit-job/:id"
-          element={<ProtectedRoute user={user}><EditJob /></ProtectedRoute>}
+          element={
+            <ProtectedRoute user={user}>
+              <EditJob />
+            </ProtectedRoute>
+          }
         />
 
         <Route
           path="/company/applicants"
-          element={<ProtectedRoute user={user}><CompanyApplicants /></ProtectedRoute>}
+          element={
+            <ProtectedRoute user={user}>
+              <CompanyApplicants />
+            </ProtectedRoute>
+          }
         />
 
-        <Route
-          path="/company/profile"
-          element={<ProtectedRoute user={user}><CompanyProfile /></ProtectedRoute>}
-        />
+        <Route path="/companies" element={<Companies />} />
 
         <Route path="*" element={<Navigate replace to="/" />} />
       </Routes>

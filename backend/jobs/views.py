@@ -30,7 +30,18 @@ class JobViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         queryset = Job.objects.all()
 
-        if not self.request.user.is_staff:
+        if self.request.user.is_staff:
+            pass
+        elif self.request.user.is_authenticated:
+            company = getattr(self.request.user, 'company_profile', None)
+
+            if self.action == 'my_jobs':
+                queryset = queryset.filter(company=company)
+            elif self.action in ('update', 'partial_update', 'destroy'):
+                queryset = queryset.filter(company=company)
+            else:
+                queryset = queryset.filter(is_active=True)
+        else:
             queryset = queryset.filter(is_active=True)
 
         search = self.request.query_params.get('search', '').strip()
@@ -60,7 +71,42 @@ class JobViewSet(viewsets.ModelViewSet):
         if self.action in ('list', 'retrieve'):
             return (permissions.AllowAny(),)
 
-        return (permissions.IsAdminUser(),)
+        return (permissions.IsAuthenticated(),)
+
+    def perform_create(self, serializer):
+        company = getattr(self.request.user, 'company_profile', None)
+
+        if company is None:
+            raise PermissionDenied('Company account required.')
+
+        if not company.is_approved:
+            raise PermissionDenied('Company approval is pending.')
+
+        serializer.save(
+            company=company,
+            company_name=company.company_name
+        )
+
+    @action(detail=False, methods=['get'])
+    def my_jobs(self, request):
+        company = getattr(request.user, 'company_profile', None)
+
+        if company is None:
+            raise PermissionDenied('Company account required.')
+
+        if not company.is_approved:
+            raise PermissionDenied('Company approval is pending.')
+
+        jobs = Job.objects.filter(company=company)
+
+        page = self.paginate_queryset(jobs)
+
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+
+        serializer = self.get_serializer(jobs, many=True)
+        return Response(serializer.data)
 
 
 class ApplicationViewSet(viewsets.ModelViewSet):
@@ -83,10 +129,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         application = serializer.save(user=self.request.user)
 
-        admins = User.objects.filter(
-            is_staff=True,
-            is_active=True
-        )
+        admins = User.objects.filter(is_staff=True, is_active=True)
 
         notifications = [
             Notification(
