@@ -99,11 +99,35 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'is_approved', 'created_at']
 
-
 class LoginSerializer(serializers.Serializer):
-    username = serializers.CharField()
+    email = serializers.EmailField()
     password = serializers.CharField(write_only=True)
 
+    def validate(self, attrs):
+        from django.contrib.auth import authenticate
+
+        email = attrs.get('email')
+        password = attrs.get('password')
+
+        try:
+            user_obj = User.objects.get(email__iexact=email)
+        except User.DoesNotExist:
+            raise serializers.ValidationError({
+                'email': 'Invalid email or password.'
+            })
+
+        user = authenticate(
+            username=user_obj.get_username(),
+            password=password
+        )
+
+        if not user:
+            raise serializers.ValidationError({
+                'email': 'Invalid email or password.'
+            })
+
+        attrs['user'] = user
+        return attrs
 
 class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
