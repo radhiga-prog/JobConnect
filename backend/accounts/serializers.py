@@ -100,18 +100,31 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'is_approved', 'created_at']
 
 class LoginSerializer(serializers.Serializer):
-    email = serializers.EmailField()
+    email = serializers.EmailField(required=False)
+    username = serializers.CharField(required=False)
     password = serializers.CharField(write_only=True)
 
     def validate(self, attrs):
         from django.contrib.auth import authenticate
 
         email = attrs.get('email')
+        username = attrs.get('username')
         password = attrs.get('password')
 
-        try:
-            user_obj = User.objects.get(email__iexact=email)
-        except User.DoesNotExist:
+        if email:
+            user_obj = User.objects.filter(
+                email__iexact=email
+            ).first()
+        elif username:
+            user_obj = User.objects.filter(
+                username__iexact=username
+            ).first()
+        else:
+            raise serializers.ValidationError({
+                'email': 'Email address is required.'
+            })
+
+        if not user_obj:
             raise serializers.ValidationError({
                 'email': 'Invalid email or password.'
             })

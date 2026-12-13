@@ -2,7 +2,7 @@ import axios from 'axios';
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
-  'https://jobconnect-12.onrender.com/api'
+  'http://127.0.0.1:8000/api'
 ).replace(/\/+$/, '');
 
 const ACCESS_TOKEN_KEY = 'jobconnect_access_token';
@@ -122,14 +122,18 @@ export async function registerUser(details) {
 
 // Login
 export async function loginUser(credentials) {
-  const { data } = await api.post('/accounts/login/', credentials);
+  const { data } = await api.post('/accounts/login/', {
+    username: credentials.email,
+    email: credentials.email,
+    password: credentials.password,
+  });
 
   if (!data.access) {
     throw new Error('Login API did not return an access token.');
   }
 
   const user = data.user || {
-    username: credentials.username,
+    username: credentials.email,
     email: credentials.email,
   };
 
@@ -142,20 +146,6 @@ export async function loginUser(credentials) {
   localStorage.setItem(USER_KEY, JSON.stringify(user));
 
   return user;
-}
-
-// Company profile
-export async function getCompanyProfile() {
-  const { data } = await api.get('/accounts/company/profile/');
-  return data;
-}
-
-export async function updateCompanyProfile(profile) {
-  const { data } = await api.patch(
-    '/accounts/company/profile/',
-    profile
-  );
-  return data;
 }
 
 // Jobs
