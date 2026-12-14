@@ -16,7 +16,10 @@ export default function Login({ onLogin }) {
     setSubmitting(true);
 
     try {
-      const user = await loginUser({ email, password });
+      const user = await loginUser({
+      email: email.trim(),
+      password,
+      });
 
       console.log('Login successful:', user);
       console.log(

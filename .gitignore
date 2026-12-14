@@ -1,11 +1,12 @@
-
 # Environment files
 .env
+.env.*
 backend/.env
 frontend/.env
 
-# Virtual environment
+# Virtual environments
 .venv/
+venv/
 backend/.venv/
 
 # Python cache
@@ -16,8 +17,19 @@ __pycache__/
 # Database
 *.sqlite3
 
+# Django generated files
+staticfiles/
+
 # Frontend dependencies and build
 node_modules/
 frontend/node_modules/
 frontend/dist/
 
+# Accidental duplicate root backend files
+/JobProject/
+/accounts/
+/jobs/
+/manage.py
+/requirements.txt
+/.env.example
+/tatus

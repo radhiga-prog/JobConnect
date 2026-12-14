@@ -1,9 +1,15 @@
+import logging
+
+from django.contrib.auth import get_user_model
+
 from rest_framework import generics, permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.exceptions import NotFound
+
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import CompanyProfile
+from .models import Profile, CompanyProfile
 from .serializers import (
     LoginSerializer,
     ProfileSerializer,
@@ -11,6 +17,10 @@ from .serializers import (
     CompanyRegisterSerializer,
     CompanyProfileSerializer,
 )
+
+logger = logging.getLogger(__name__)
+
+User = get_user_model()
 
 
 class RegisterView(generics.CreateAPIView):
@@ -23,29 +33,42 @@ class CompanyRegisterView(generics.CreateAPIView):
     serializer_class = CompanyRegisterSerializer
 
 
-
 class LoginView(APIView):
     permission_classes = (permissions.AllowAny,)
 
     def post(self, request):
-        serializer = LoginSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        user = serializer.validated_data['user']
-        refresh = RefreshToken.for_user(user)
+        try:
+            serializer = LoginSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
 
-        is_company = CompanyProfile.objects.filter(user=user).exists()
+            user = serializer.validated_data['user']
 
-        return Response({
-            'access': str(refresh.access_token),
-            'refresh': str(refresh),
-            'user': {
-                **ProfileSerializer(user).data,
-                'is_staff': user.is_staff,
-                'is_company': is_company,
-                'role': 'company' if is_company else 'jobseeker',
-            },
-        })
+            refresh = RefreshToken.for_user(user)
 
+            is_company = CompanyProfile.objects.filter(
+                user=user
+            ).exists()
+
+            profile, created = Profile.objects.get_or_create(
+                user=user
+            )
+
+            return Response({
+                'access': str(refresh.access_token),
+                'refresh': str(refresh),
+                'user': {
+                    **ProfileSerializer(profile).data,
+                    'is_staff': user.is_staff,
+                    'is_company': is_company,
+                    'role': (
+                        'company' if is_company else 'jobseeker'
+                    ),
+                },
+            })
+
+        except Exception:
+            logger.exception("JobConnect login failed")
+            raise
 
 
 class ProfileView(generics.RetrieveUpdateAPIView):
@@ -53,7 +76,10 @@ class ProfileView(generics.RetrieveUpdateAPIView):
     serializer_class = ProfileSerializer
 
     def get_object(self):
-        return self.request.user
+        profile, created = Profile.objects.get_or_create(
+            user=self.request.user
+        )
+        return profile
 
 
 class CompanyDetailsView(generics.RetrieveUpdateAPIView):
@@ -66,7 +92,6 @@ class CompanyDetailsView(generics.RetrieveUpdateAPIView):
         ).first()
 
         if company is None:
-            from rest_framework.exceptions import NotFound
             raise NotFound('Company profile not found.')
 
         return company
@@ -77,4 +102,6 @@ class CompanyListView(generics.ListAPIView):
     serializer_class = CompanyProfileSerializer
 
     def get_queryset(self):
-        return CompanyProfile.objects.filter(is_approved=True)
+        return CompanyProfile.objects.filter(
+            is_approved=True
+        )
