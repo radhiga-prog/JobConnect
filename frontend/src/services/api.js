@@ -9,12 +9,13 @@ const ACCESS_TOKEN_KEY = 'jobconnect_access_token';
 const REFRESH_TOKEN_KEY = 'jobconnect_refresh_token';
 const USER_KEY = 'jobconnect_user';
 
+// Axios instance
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 30000,
+  timeout: 60000,
 });
 
 // Attach access token
@@ -63,14 +64,17 @@ api.interceptors.response.use(
           refreshPromise = axios.post(
             `${API_BASE_URL}/accounts/token/refresh/`,
             { refresh: refreshToken },
-            { timeout: 30000 }
+            { timeout: 60000 }
           );
         }
 
         const response = await refreshPromise;
         const newAccessToken = response.data.access;
 
-        localStorage.setItem(ACCESS_TOKEN_KEY, newAccessToken);
+        localStorage.setItem(
+          ACCESS_TOKEN_KEY,
+          newAccessToken
+        );
 
         if (response.data.refresh) {
           localStorage.setItem(
@@ -80,7 +84,8 @@ api.interceptors.response.use(
         }
 
         originalRequest.headers = originalRequest.headers || {};
-        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        originalRequest.headers.Authorization =
+          `Bearer ${newAccessToken}`;
 
         return api(originalRequest);
       } catch (refreshError) {
@@ -116,7 +121,11 @@ export function hasSession() {
 
 // Register
 export async function registerUser(details) {
-  const { data } = await api.post('/accounts/register/', details);
+  const { data } = await api.post(
+    '/accounts/register/',
+    details
+  );
+
   return data;
 }
 
@@ -129,7 +138,9 @@ export async function loginUser(credentials) {
   });
 
   if (!data.access) {
-    throw new Error('Login API did not return an access token.');
+    throw new Error(
+      'Login API did not return an access token.'
+    );
   }
 
   const user = data.user || {
@@ -159,14 +170,22 @@ export async function getJobById(jobId) {
   return data;
 }
 
+// Applications
 export async function applyForJob(jobId) {
   const { data } = await api.post('/applications/', {
     job_id: jobId,
   });
+
   return data;
 }
 
 export async function getMyApplications() {
+  const { data } = await api.get('/applications/');
+  return data;
+}
+
+// Company Applicants
+export async function getApplications() {
   const { data } = await api.get('/applications/');
   return data;
 }
@@ -178,32 +197,54 @@ export async function getProfile() {
 }
 
 export async function updateProfile(profile) {
-  const { data } = await api.patch('/accounts/profile/', profile);
+  const { data } = await api.patch(
+    '/accounts/profile/',
+    profile
+  );
+
   return data;
 }
 
 // List helper
 export function getListItems(payload) {
-  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload)) {
+    return payload;
+  }
 
   if (Array.isArray(payload?.results)) {
     return payload.results;
   }
 
-  throw new Error('API response did not contain a list of results.');
+  throw new Error(
+    'API response did not contain a list of results.'
+  );
 }
 
 // Error helper
 export function getApiError(error) {
   if (axios.isAxiosError(error)) {
     if (!error.response) {
-      return `Could not reach the JobConnect API at ${API_BASE_URL}.`;
+      return 'Cannot connect to JobConnect API. Check your internet connection or backend server.';
     }
 
+    const status = error.response.status;
     const data = error.response.data;
 
-    if (typeof data?.detail === 'string') return data.detail;
-    if (typeof data?.message === 'string') return data.message;
+    if (status >= 500) {
+      return 'Server error. JobConnect backend is temporarily unavailable. Please try again later.';
+    }
+
+    if (typeof data === 'string') {
+      return `Request failed (${status}).`;
+    }
+
+    if (typeof data?.detail === 'string') {
+      return data.detail;
+    }
+
+    if (typeof data?.message === 'string') {
+      return data.message;
+    }
 
     const fieldErrors = Object.entries(data || {})
       .map(([field, messages]) => {
@@ -215,7 +256,7 @@ export function getApiError(error) {
       })
       .join(' ');
 
-    if (fieldErrors) return fieldErrors;
+    return fieldErrors || `Request failed (${status}).`;
   }
 
   return error instanceof Error
@@ -233,6 +274,7 @@ export async function markNotificationRead(id) {
   const { data } = await api.post(
     `/notifications/${id}/mark_read/`
   );
+
   return data;
 }
 
@@ -242,6 +284,7 @@ export async function updateApplication(id, payload) {
     `/applications/${id}/`,
     payload
   );
+
   return data;
 }
 

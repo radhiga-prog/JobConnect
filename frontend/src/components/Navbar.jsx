@@ -10,6 +10,7 @@ import {
 function NotificationBell() {
   const [notifications, setNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [notificationError, setNotificationError] = useState('');
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -21,9 +22,18 @@ function NotificationBell() {
 
         if (active) {
           setNotifications(getListItems(response));
+          setNotificationError('');
         }
       } catch (error) {
         console.error('Notification loading failed:', error);
+
+        if (active) {
+          setNotificationError(
+            error.response?.data?.detail ||
+            error.message ||
+            'Unable to load notifications.'
+          );
+        }
       }
     }
 
@@ -55,11 +65,11 @@ function NotificationBell() {
         );
       }
     } catch (error) {
-      console.error('Could not mark notification as read:', error);
+      console.error(error);
     }
 
     setShowNotifications(false);
-    navigate('/admin/applicants');
+    navigate('/company/applicants');
   }
 
   return (
@@ -68,7 +78,6 @@ function NotificationBell() {
         className="btn btn-light position-relative"
         type="button"
         onClick={() => setShowNotifications(!showNotifications)}
-        aria-label="Notifications"
       >
         <i className="bi bi-bell fs-5" />
 
@@ -91,8 +100,14 @@ function NotificationBell() {
         >
           <h6 className="fw-bold mb-3">Notifications</h6>
 
-          {notifications.length === 0 ? (
-            <p className="text-muted small mb-0">
+          {notificationError && (
+            <p className="text-danger small">
+              {notificationError}
+            </p>
+          )}
+
+          {notifications.length === 0 && !notificationError ? (
+            <p className="text-muted small">
               No notifications yet.
             </p>
           ) : (
@@ -100,37 +115,25 @@ function NotificationBell() {
               <button
                 key={notification.id}
                 type="button"
-                className={`d-block w-100 text-start border-0 rounded p-2 mb-2 ${
-                  notification.is_read
-                    ? 'bg-light'
-                    : 'bg-primary-subtle'
-                }`}
+                className="d-block w-100 text-start border-0 rounded p-2 mb-2 bg-light"
                 onClick={() => openNotification(notification)}
               >
                 <div className="small fw-semibold">
                   {notification.message}
                 </div>
-
-                <small className="text-muted">
-                  {new Date(notification.created_at).toLocaleString()}
-                </small>
-
                 {!notification.is_read && (
-                  <span className="badge bg-primary ms-2">
-                    New
-                  </span>
+                  <span className="badge bg-primary">New</span>
                 )}
               </button>
             ))
           )}
 
-          <Link
-            to="/admin/applicants"
+          <button
             className="btn btn-outline-primary btn-sm w-100 mt-2"
-            onClick={() => setShowNotifications(false)}
+            onClick={() => navigate('/company/applicants')}
           >
             View Applicants
-          </Link>
+          </button>
         </div>
       )}
     </div>

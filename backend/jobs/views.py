@@ -1,5 +1,5 @@
+
 from django.db.models import Q
-from django.contrib.auth import get_user_model
 
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
@@ -7,14 +7,14 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 
+from accounts.models import CompanyProfile
+
 from .models import Application, Job, Notification
 from .serializers import (
     ApplicationSerializer,
     JobSerializer,
     NotificationSerializer,
 )
-
-User = get_user_model()
 
 
 class JobPagination(PageNumberPagination):
@@ -29,11 +29,12 @@ class JobViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = Job.objects.all()
+        user = self.request.user
 
-        if self.request.user.is_staff:
+        if user.is_staff:
             pass
-        elif self.request.user.is_authenticated:
-            company = getattr(self.request.user, 'company_profile', None)
+        elif user.is_authenticated:
+            company = getattr(user, 'company_profile', None)
 
             if self.action == 'my_jobs':
                 queryset = queryset.filter(company=company)
@@ -60,7 +61,9 @@ class JobViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(location__icontains=location)
 
         if employment_type:
-            queryset = queryset.filter(employment_type__iexact=employment_type)
+            queryset = queryset.filter(
+                employment_type__iexact=employment_type
+            )
 
         if featured in ('true', '1', 'yes'):
             queryset = queryset.filter(is_featured=True)
@@ -70,7 +73,6 @@ class JobViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in ('list', 'retrieve'):
             return (permissions.AllowAny(),)
-
         return (permissions.IsAuthenticated(),)
 
     def perform_create(self, serializer):
@@ -98,7 +100,6 @@ class JobViewSet(viewsets.ModelViewSet):
             raise PermissionDenied('Company approval is pending.')
 
         jobs = Job.objects.filter(company=company)
-
         page = self.paginate_queryset(jobs)
 
         if page is not None:
@@ -113,12 +114,27 @@ class ApplicationViewSet(viewsets.ModelViewSet):
     serializer_class = ApplicationSerializer
 
     def get_queryset(self):
-        queryset = Application.objects.select_related('job', 'user')
+        queryset = Application.objects.select_related(
+            'job', 'user', 'job__company'
+        )
 
-        if self.request.user.is_staff:
+        user = self.request.user
+
+        if user.is_staff:
             return queryset
 
-        return queryset.filter(user=self.request.user)
+        company = getattr(user, 'company_profile', None)
+
+        if company is not None:
+            return queryset.filter(
+                Q(job__company=company) |
+                Q(
+                    job__company__isnull=True,
+                    job__company_name__iexact=company.company_name
+                )
+            )
+
+        return queryset.filter(user=user)
 
     def get_permissions(self):
         if self.action in ('update', 'partial_update', 'destroy'):
@@ -128,32 +144,38 @@ class ApplicationViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         application = serializer.save(user=self.request.user)
+        job = application.job
+        company = job.company
 
-        admins = User.objects.filter(is_staff=True, is_active=True)
+        if company is None and job.company_name:
+            company = CompanyProfile.objects.filter(
+                company_name__iexact=job.company_name
+            ).first()
 
-        notifications = [
-            Notification(
-                recipient=admin,
+        if company is not None:
+            Notification.objects.create(
+                recipient=company.user,
                 application=application,
                 message=(
                     f"{application.user.username} applied for "
-                    f"{application.job.title} at "
-                    f"{application.job.company_name}"
+                    f"{job.title}"
                 )
             )
-            for admin in admins
-        ]
-
-        Notification.objects.bulk_create(notifications)
 
 
 class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = NotificationSerializer
-    permission_classes = (permissions.IsAdminUser,)
+    permission_classes = (permissions.IsAuthenticated,)
 
     def get_queryset(self):
+        user = self.request.user
+        company = getattr(user, 'company_profile', None)
+
+        if not user.is_staff and company is None:
+            return Notification.objects.none()
+
         return Notification.objects.filter(
-            recipient=self.request.user
+            recipient=user
         ).select_related(
             'application',
             'application__user',
