@@ -1,5 +1,6 @@
-
 from django.db.models import Q
+from django.core.mail import send_mail
+from django.conf import settings
 
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
@@ -47,8 +48,12 @@ class JobViewSet(viewsets.ModelViewSet):
 
         search = self.request.query_params.get('search', '').strip()
         location = self.request.query_params.get('location', '').strip()
-        employment_type = self.request.query_params.get('employment_type', '').strip()
-        featured = self.request.query_params.get('featured', '').lower()
+        employment_type = self.request.query_params.get(
+            'employment_type', ''
+        ).strip()
+        featured = self.request.query_params.get(
+            'featured', ''
+        ).lower()
 
         if search:
             queryset = queryset.filter(
@@ -58,7 +63,9 @@ class JobViewSet(viewsets.ModelViewSet):
             )
 
         if location:
-            queryset = queryset.filter(location__icontains=location)
+            queryset = queryset.filter(
+                location__icontains=location
+            )
 
         if employment_type:
             queryset = queryset.filter(
@@ -73,16 +80,21 @@ class JobViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in ('list', 'retrieve'):
             return (permissions.AllowAny(),)
+
         return (permissions.IsAuthenticated(),)
 
     def perform_create(self, serializer):
-        company = getattr(self.request.user, 'company_profile', None)
+        company = getattr(
+            self.request.user, 'company_profile', None
+        )
 
         if company is None:
             raise PermissionDenied('Company account required.')
 
         if not company.is_approved:
-            raise PermissionDenied('Company approval is pending.')
+            raise PermissionDenied(
+                'Company approval is pending.'
+            )
 
         serializer.save(
             company=company,
@@ -91,20 +103,26 @@ class JobViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'])
     def my_jobs(self, request):
-        company = getattr(request.user, 'company_profile', None)
+        company = getattr(
+            request.user, 'company_profile', None
+        )
 
         if company is None:
             raise PermissionDenied('Company account required.')
 
         if not company.is_approved:
-            raise PermissionDenied('Company approval is pending.')
+            raise PermissionDenied(
+                'Company approval is pending.'
+            )
 
         jobs = Job.objects.filter(company=company)
         page = self.paginate_queryset(jobs)
 
         if page is not None:
             serializer = self.get_serializer(page, many=True)
-            return self.get_paginated_response(serializer.data)
+            return self.get_paginated_response(
+                serializer.data
+            )
 
         serializer = self.get_serializer(jobs, many=True)
         return Response(serializer.data)
@@ -120,10 +138,15 @@ class ApplicationViewSet(viewsets.ModelViewSet):
 
         user = self.request.user
 
+        print("LOGIN USER:", user.username)
+        print("IS STAFF:", user.is_staff)
+
         if user.is_staff:
             return queryset
 
-        company = getattr(user, 'company_profile', None)
+        company = getattr(
+            user, 'company_profile', None
+        )
 
         if company is not None:
             return queryset.filter(
@@ -137,13 +160,20 @@ class ApplicationViewSet(viewsets.ModelViewSet):
         return queryset.filter(user=user)
 
     def get_permissions(self):
-        if self.action in ('update', 'partial_update', 'destroy'):
+        if self.action in (
+            'update',
+            'partial_update',
+            'destroy'
+        ):
             return (permissions.IsAdminUser(),)
 
         return (permissions.IsAuthenticated(),)
 
     def perform_create(self, serializer):
-        application = serializer.save(user=self.request.user)
+        application = serializer.save(
+            user=self.request.user
+        )
+
         job = application.job
         company = job.company
 
@@ -152,6 +182,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
                 company_name__iexact=job.company_name
             ).first()
 
+        # Company notification bell
         if company is not None:
             Notification.objects.create(
                 recipient=company.user,
@@ -162,14 +193,49 @@ class ApplicationViewSet(viewsets.ModelViewSet):
                 )
             )
 
+        
+    # Admin Gmail notification
+        company_name = (
+            job.company_name
+            or (
+                company.company_name
+                if company is not None
+                else "N/A"
+            )
+        )
 
+        if settings.ADMIN_NOTIFICATION_EMAIL:
+            try:
+                sent = send_mail(
+                    subject='New Job Application - JobConnect',
+                    message=(
+                        f'New job application received!\n\n'
+                        f'Applicant: {application.user.username}\n'
+                        f'Job: {job.title}\n'
+                        f'Company: {company_name}\n\n'
+                        f'Please check your JobConnect Admin Dashboard.'
+                    ),
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=[
+                        settings.ADMIN_NOTIFICATION_EMAIL
+                    ],
+                    fail_silently=False,
+                )
+                print("ADMIN EMAIL SENT:", sent)
+
+            except Exception as error:
+                print("ADMIN EMAIL ERROR:", str(error))
 class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = NotificationSerializer
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (
+        permissions.IsAuthenticated,
+    )
 
     def get_queryset(self):
         user = self.request.user
-        company = getattr(user, 'company_profile', None)
+        company = getattr(
+            user, 'company_profile', None
+        )
 
         if not user.is_staff and company is None:
             return Notification.objects.none()
@@ -186,7 +252,9 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
     def mark_read(self, request, pk=None):
         notification = self.get_object()
         notification.is_read = True
-        notification.save(update_fields=['is_read'])
+        notification.save(
+            update_fields=['is_read']
+        )
 
         return Response({
             'message': 'Notification marked as read.'
