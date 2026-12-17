@@ -33,25 +33,26 @@ class CompanyRegisterView(generics.CreateAPIView):
     serializer_class = CompanyRegisterSerializer
 
 
+
 class LoginView(APIView):
     permission_classes = (permissions.AllowAny,)
 
     def post(self, request):
+        serializer = LoginSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        user = serializer.validated_data['user']
+
         try:
-            serializer = LoginSerializer(data=request.data)
-            serializer.is_valid(raise_exception=True)
-
-            user = serializer.validated_data['user']
-
-            refresh = RefreshToken.for_user(user)
+            profile, created = Profile.objects.get_or_create(
+                user=user
+            )
 
             is_company = CompanyProfile.objects.filter(
                 user=user
             ).exists()
 
-            profile, created = Profile.objects.get_or_create(
-                user=user
-            )
+            refresh = RefreshToken.for_user(user)
 
             return Response({
                 'access': str(refresh.access_token),
@@ -59,15 +60,19 @@ class LoginView(APIView):
                 'user': {
                     **ProfileSerializer(profile).data,
                     'is_staff': user.is_staff,
+                    'is_superuser': user.is_superuser,
+                    'is_admin': user.is_staff or user.is_superuser,
                     'is_company': is_company,
                     'role': (
-                        'company' if is_company else 'jobseeker'
-                    ),
-                },
+                        'admin' if user.is_staff or user.is_superuser
+                    else 'company' if is_company
+                    else 'jobseeker'
+                ),
+            },
             })
 
         except Exception:
-            logger.exception("JobConnect login failed")
+            logger.exception('JobConnect login processing failed')
             raise
 
 
