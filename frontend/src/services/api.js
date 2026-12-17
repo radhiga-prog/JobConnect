@@ -179,12 +179,13 @@ export async function applyForJob(jobId) {
   return data;
 }
 
+// Applicant's applications
 export async function getMyApplications() {
   const { data } = await api.get('/applications/');
   return data;
 }
 
-// Company Applicants
+// Admin applications
 export async function getApplications() {
   const { data } = await api.get('/applications/');
   return data;

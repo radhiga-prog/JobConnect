@@ -33,7 +33,6 @@ class CompanyRegisterView(generics.CreateAPIView):
     serializer_class = CompanyRegisterSerializer
 
 
-
 class LoginView(APIView):
     permission_classes = (permissions.AllowAny,)
 
@@ -52,6 +51,13 @@ class LoginView(APIView):
                 user=user
             ).exists()
 
+            # Only the designated admin account
+            is_admin = (
+                user.email.strip().lower() == 'radhiga@gmail.com'
+                and user.is_staff
+                and user.is_superuser
+            )
+
             refresh = RefreshToken.for_user(user)
 
             return Response({
@@ -59,22 +65,23 @@ class LoginView(APIView):
                 'refresh': str(refresh),
                 'user': {
                     **ProfileSerializer(profile).data,
+                    'username': user.username,
+                    'email': user.email,
                     'is_staff': user.is_staff,
                     'is_superuser': user.is_superuser,
-                    'is_admin': user.is_staff or user.is_superuser,
+                    'is_admin': is_admin,
                     'is_company': is_company,
                     'role': (
-                        'admin' if user.is_staff or user.is_superuser
-                    else 'company' if is_company
-                    else 'jobseeker'
-                ),
-            },
+                        'admin' if is_admin
+                        else 'company' if is_company
+                        else 'jobseeker'
+                    ),
+                },
             })
 
         except Exception:
             logger.exception('JobConnect login processing failed')
             raise
-
 
 class ProfileView(generics.RetrieveUpdateAPIView):
     permission_classes = (permissions.IsAuthenticated,)
@@ -85,7 +92,6 @@ class ProfileView(generics.RetrieveUpdateAPIView):
             user=self.request.user
         )
         return profile
-
 
 class CompanyDetailsView(generics.RetrieveUpdateAPIView):
     permission_classes = (permissions.IsAuthenticated,)

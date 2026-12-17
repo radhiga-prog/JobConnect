@@ -1,6 +1,5 @@
-
 import { useEffect, useState } from 'react';
-import { getApplications } from '../../services/api';
+import { getMyApplications } from '../../services/api';
 
 export default function CompanyApplicants() {
   const [applicants, setApplicants] = useState([]);
@@ -10,7 +9,7 @@ export default function CompanyApplicants() {
   useEffect(() => {
     async function loadApplicants() {
       try {
-        const response = await getApplications();
+        const response = await getMyApplications();
 
         const data = Array.isArray(response)
           ? response

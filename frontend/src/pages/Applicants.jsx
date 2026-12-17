@@ -1,7 +1,6 @@
-
 import { useEffect, useMemo, useState } from 'react';
 import {
-  getMyApplications,
+  getApplications,
   getListItems,
   getApiError,
   updateApplication,
@@ -26,7 +25,7 @@ export default function Applicants() {
   useEffect(() => {
     async function loadApplications() {
       try {
-        const data = await getMyApplications();
+        const data = await getApplications();
         setApplications(getListItems(data));
       } catch (err) {
         setError(getApiError(err));
