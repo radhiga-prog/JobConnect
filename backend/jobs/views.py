@@ -1,6 +1,7 @@
 
 from django.db.models import Q
 from django.contrib.auth import get_user_model
+from django.core.mail import send_mail
 
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
@@ -18,14 +19,11 @@ from .serializers import (
 )
 
 
-# ---------------------------------
 # ADMIN AND COMPANY PERMISSIONS
-# ---------------------------------
 
 def is_designated_admin(user):
     return (
         user.is_authenticated
-        and user.email.strip().lower() == 'radhiga@gmail.com'
         and user.is_staff
         and user.is_superuser
     )
@@ -59,9 +57,7 @@ class IsCompanyAccount(permissions.BasePermission):
         )
 
 
-# ---------------------------------
 # JOB PAGINATION
-# ---------------------------------
 
 class JobPagination(PageNumberPagination):
     page_size = 12
@@ -69,9 +65,7 @@ class JobPagination(PageNumberPagination):
     max_page_size = 50
 
 
-# ---------------------------------
 # JOB VIEWSET
-# ---------------------------------
 
 class JobViewSet(viewsets.ModelViewSet):
     serializer_class = JobSerializer
@@ -97,28 +91,18 @@ class JobViewSet(viewsets.ModelViewSet):
                     return queryset.none()
 
                 queryset = queryset.filter(company=company)
-
             else:
                 queryset = queryset.filter(is_active=True)
 
         else:
             queryset = queryset.filter(is_active=True)
 
-        search = self.request.query_params.get(
-            'search', ''
-        ).strip()
-
-        location = self.request.query_params.get(
-            'location', ''
-        ).strip()
-
+        search = self.request.query_params.get('search', '').strip()
+        location = self.request.query_params.get('location', '').strip()
         employment_type = self.request.query_params.get(
             'employment_type', ''
         ).strip()
-
-        featured = self.request.query_params.get(
-            'featured', ''
-        ).lower()
+        featured = self.request.query_params.get('featured', '').lower()
 
         if search:
             queryset = queryset.filter(
@@ -150,7 +134,7 @@ class JobViewSet(viewsets.ModelViewSet):
             return (IsCompanyAccount(),)
 
         if self.action == 'create':
-            return (IsCompanyAccount(),)
+            return (IsCompanyOrAdmin(),)
 
         if self.action in (
             'update',
@@ -162,21 +146,30 @@ class JobViewSet(viewsets.ModelViewSet):
         return (permissions.IsAuthenticated(),)
 
     def perform_create(self, serializer):
-        company = getattr(
-            self.request.user,
-            'company_profile',
-            None
-        )
+        user = self.request.user
+
+        if is_designated_admin(user):
+            company = CompanyProfile.objects.filter(
+                user=user
+            ).first()
+
+            if company is not None:
+                serializer.save(
+                    company=company,
+                    company_name=company.company_name
+                )
+            else:
+                serializer.save()
+
+            return
+
+        company = getattr(user, 'company_profile', None)
 
         if company is None:
-            raise PermissionDenied(
-                'Company account required.'
-            )
+            raise PermissionDenied('Company account required.')
 
         if not company.is_approved:
-            raise PermissionDenied(
-                'Company approval is pending.'
-            )
+            raise PermissionDenied('Company approval is pending.')
 
         serializer.save(
             company=company,
@@ -192,42 +185,36 @@ class JobViewSet(viewsets.ModelViewSet):
         )
 
         if company is None:
-            raise PermissionDenied(
-                'Company account required.'
-            )
+            raise PermissionDenied('Company account required.')
 
         if not company.is_approved:
-            raise PermissionDenied(
-                'Company approval is pending.'
-            )
+            raise PermissionDenied('Company approval is pending.')
 
         jobs = Job.objects.filter(company=company)
 
         page = self.paginate_queryset(jobs)
 
         if page is not None:
-            serializer = self.get_serializer(
-                page,
-                many=True
-            )
-            return self.get_paginated_response(
-                serializer.data
-            )
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
 
-        serializer = self.get_serializer(
-            jobs,
-            many=True
-        )
-
+        serializer = self.get_serializer(jobs, many=True)
         return Response(serializer.data)
 
 
-# ---------------------------------
+# APPLICATION PAGINATION
+
+class ApplicationPagination(PageNumberPagination):
+    page_size = 100
+    page_size_query_param = 'limit'
+    max_page_size = 500
+
+
 # APPLICATION VIEWSET
-# ---------------------------------
 
 class ApplicationViewSet(viewsets.ModelViewSet):
     serializer_class = ApplicationSerializer
+    pagination_class = ApplicationPagination
 
     def get_queryset(self):
         queryset = Application.objects.select_related(
@@ -238,16 +225,10 @@ class ApplicationViewSet(viewsets.ModelViewSet):
 
         user = self.request.user
 
-        # Admin: all applications
         if is_designated_admin(user):
             return queryset
 
-        # Company: only its own applicants
-        company = getattr(
-            user,
-            'company_profile',
-            None
-        )
+        company = getattr(user, 'company_profile', None)
 
         if company is not None:
             return queryset.filter(
@@ -258,14 +239,10 @@ class ApplicationViewSet(viewsets.ModelViewSet):
                 )
             )
 
-        # Job Seeker: own applications
         return queryset.filter(user=user)
 
     def get_permissions(self):
-        if self.action in (
-            'update',
-            'partial_update',
-        ):
+        if self.action in ('update', 'partial_update'):
             return (IsCompanyOrAdmin(),)
 
         if self.action == 'destroy':
@@ -274,9 +251,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
         return (permissions.IsAuthenticated(),)
 
     def perform_create(self, serializer):
-        application = serializer.save(
-            user=self.request.user
-        )
+        application = serializer.save(user=self.request.user)
 
         job = application.job
         company = job.company
@@ -286,7 +261,6 @@ class ApplicationViewSet(viewsets.ModelViewSet):
                 company_name__iexact=job.company_name
             ).first()
 
-        # Company notification
         if company is not None:
             Notification.objects.create(
                 recipient=company.user,
@@ -297,9 +271,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
                 )
             )
 
-        # Admin notification
         admin_users = get_user_model().objects.filter(
-            email__iexact='radhiga@gmail.com',
             is_staff=True,
             is_superuser=True,
             is_active=True
@@ -311,36 +283,68 @@ class ApplicationViewSet(viewsets.ModelViewSet):
                 application=application,
                 message=(
                     f"New application received from "
-                    f"{application.user.username} "
-                    f"for {job.title}"
+                    f"{application.user.username} for {job.title}"
                 )
             )
 
+        email_subject = f"New Job Application - {job.title}"
 
-# ---------------------------------
+        if company is not None and company.user.email:
+            send_mail(
+                subject=email_subject,
+                message=(
+                    f"Hello {company.company_name},\n\n"
+                    f"{application.user.username} has applied "
+                    f"for your job: {job.title}.\n\n"
+                    "Please log in to JobConnect to view the application."
+                ),
+                from_email=None,
+                recipient_list=[company.user.email],
+                fail_silently=True,
+            )
+
+        for admin_user in admin_users:
+            if admin_user.email:
+                send_mail(
+                    subject=email_subject,
+                    message=(
+                        f"New application received.\n\n"
+                        f"Applicant: {application.user.username}\n"
+                        f"Job: {job.title}\n"
+                        f"Company: {job.company_name or 'N/A'}"
+                    ),
+                    from_email=None,
+                    recipient_list=[admin_user.email],
+                    fail_silently=True,
+                )
+
+        if application.user.email:
+            send_mail(
+                subject="JobConnect - Application Submitted",
+                message=(
+                    f"Hello {application.user.username},\n\n"
+                    f"Your application for {job.title} "
+                    "has been submitted successfully.\n\n"
+                    "Thank you for using JobConnect."
+                ),
+                from_email=None,
+                recipient_list=[application.user.email],
+                fail_silently=True,
+            )
+
+
 # NOTIFICATION VIEWSET
-# ---------------------------------
 
-class NotificationViewSet(
-    viewsets.ReadOnlyModelViewSet
-):
+class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = NotificationSerializer
-    permission_classes = (
-        permissions.IsAuthenticated,
-    )
+    permission_classes = (permissions.IsAuthenticated,)
 
     def get_queryset(self):
         user = self.request.user
 
-        is_admin = is_designated_admin(user)
+        company = getattr(user, 'company_profile', None)
 
-        company = getattr(
-            user,
-            'company_profile',
-            None
-        )
-
-        if not is_admin and company is None:
+        if not is_designated_admin(user) and company is None:
             return Notification.objects.none()
 
         return Notification.objects.filter(
@@ -356,10 +360,7 @@ class NotificationViewSet(
         notification = self.get_object()
 
         notification.is_read = True
-
-        notification.save(
-            update_fields=['is_read']
-        )
+        notification.save(update_fields=['is_read'])
 
         return Response({
             'message': 'Notification marked as read.'

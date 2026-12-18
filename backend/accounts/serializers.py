@@ -142,8 +142,42 @@ class LoginSerializer(serializers.Serializer):
         attrs['user'] = user
         return attrs
 
+
 class ProfileSerializer(serializers.ModelSerializer):
+    first_name = serializers.CharField(
+        source='user.first_name',
+        required=False,
+        allow_blank=True
+    )
+
+    last_name = serializers.CharField(
+        source='user.last_name',
+        required=False,
+        allow_blank=True
+    )
+
+    email = serializers.EmailField(
+        source='user.email',
+        read_only=True
+    )
+
+    username = serializers.CharField(
+        source='user.username',
+        read_only=True
+    )
+
     class Meta:
         model = Profile
         fields = '__all__'
         read_only_fields = ['user']
+
+    def update(self, instance, validated_data):
+        user_data = validated_data.pop('user', {})
+
+        for field, value in user_data.items():
+            setattr(instance.user, field, value)
+
+        if user_data:
+            instance.user.save()
+
+        return super().update(instance, validated_data)
