@@ -111,6 +111,7 @@ DATABASES = {
 # CORS
 CORS_ALLOWED_ORIGINS = [
     'https://job-frontend-47.netlify.app',
+    'https://jo-b-frontend.vercel.app',
     'http://localhost:5173',
 ]
 
